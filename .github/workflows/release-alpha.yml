@@ -1,0 +1,132 @@
+name: Build and Release Alpha (Alpine musl)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            arch: x86_64
+          - target: aarch64-unknown-linux-musl
+            arch: aarch64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Zig toolchain
+        uses: mlugg/setup-zig@v1
+        with:
+          version: 0.13.0
+
+      - name: Install cargo-zigbuild binary
+        uses: taiki-e/install-action@cargo-zigbuild
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build static musl binary
+        run: |
+          cargo zigbuild --release --target ${{ matrix.target }}
+
+      - name: Package release archive
+        run: |
+          SHORT_SHA="$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          PKG_NAME="rust-diskless-alpha-${{ matrix.arch }}-linux-musl"
+          DIST_DIR="dist/${PKG_NAME}"
+          mkdir -p "${DIST_DIR}/openrc" "${DIST_DIR}/scripts"
+          cp "target/${{ matrix.target }}/release/rust-diskless" "${DIST_DIR}/"
+          chmod +x "${DIST_DIR}/rust-diskless"
+          cp config.example.toml "${DIST_DIR}/"
+          cp README.md "${DIST_DIR}/"
+          cp openrc/rust-diskless "${DIST_DIR}/openrc/"
+          cp scripts/install-alpine.sh "${DIST_DIR}/scripts/"
+          chmod +x "${DIST_DIR}/scripts/install-alpine.sh" "${DIST_DIR}/openrc/rust-diskless"
+          cd dist
+          tar -czf "${PKG_NAME}.tar.gz" "${PKG_NAME}"
+          sha256sum "${PKG_NAME}.tar.gz" > "${PKG_NAME}.tar.gz.sha256"
+          echo "Build SHA: ${SHORT_SHA}" > "${PKG_NAME}.build.txt"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-diskless-${{ matrix.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+            dist/*.build.txt
+
+  publish-alpha:
+    name: Publish Alpha GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    # 仅在发布 Job 内显式申请 contents: write，仓库默认保持 Read repository contents and packages permissions 即可
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Update alpha tag & release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHORT_SHA="$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          BUILD_TIME="$(date -u '+%Y-%m-%d %H:%M UTC')"
+          COMMIT_MSG="$(git log -1 --pretty=%B | head -n 5)"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -fa alpha -m "Alpha build ${SHORT_SHA} (${BUILD_TIME})"
+          git push origin alpha --force
+
+          cat > release_notes.md <<EOF
+          ## rust-diskless Alpha 自动构建
+
+          - **构建提交**: \`${SHORT_SHA}\`
+          - **构建时间**: ${BUILD_TIME}
+          - **适用系统**: Alpine Linux (静态链接 musl 二进制，无 glibc 依赖)
+          - **提交说明**:
+          > ${COMMIT_MSG}
+
+          ### 下载文件
+          - \`rust-diskless-alpha-x86_64-linux-musl.tar.gz\` (64位 x86 Alpine)
+          - \`rust-diskless-alpha-aarch64-linux-musl.tar.gz\` (64位 ARM Alpine)
+          EOF
+
+          if gh release view alpha >/dev/null 2>&1; then
+            gh release delete alpha --yes
+          fi
+
+          gh release create alpha \
+            artifacts/*.tar.gz \
+            artifacts/*.sha256 \
+            --title "Alpha (${SHORT_SHA}) - ${BUILD_TIME}" \
+            --notes-file release_notes.md \
+            --prerelease \
+            --latest=false
