@@ -187,6 +187,7 @@ docker run -d --name rust-diskless \
 - 每次推送到 `main` 或 `master` 分支（或手动触发 `workflow_dispatch`），自动使用 `cargo-zigbuild` 交叉编译静态链接的 musl 二进制：
   - `x86_64-unknown-linux-musl`
   - `aarch64-unknown-linux-musl`
-- 自动打包 `.tar.gz` 与 `.sha256` 校验文件，并更新仓库的 **`alpha`** Pre-release。
+- 自动打包 `.tar.gz`、`.sha256` 校验文件与 `.build.txt` 构建信息，并上传为 **Actions Artifacts**（保留 90 天）。
+- **无需开启 `Read and write permissions`**：工作流仅使用默认的 `contents: read` 只读权限，打开仓库 **Actions → 最新一次运行 → Artifacts** 即可直接下载最新 Alpha 二进制包。
 
-> **注意**：通过 GitHub 网页直接拖拽上传代码文件夹时，浏览器通常会忽略 `.github/` 隐藏目录。首次上传后，请在 GitHub 网页端手动创建 `.github/workflows/release-alpha.yml` 并粘贴内容，再启用仓库的 **Settings → Actions → General → Workflow permissions → Read and write permissions**。
+> **注意**：通过 GitHub 网页直接拖拽上传代码文件夹时，浏览器通常会忽略 `.github/` 隐藏目录。首次上传后，请在 GitHub 网页端手动创建 `.github/workflows/release-alpha.yml` 并粘贴内容即可。
