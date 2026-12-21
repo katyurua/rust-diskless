@@ -109,7 +109,7 @@ impl Default for ProxyDhcpConfig {
             dhcp_port: 67,
             pxe_port: 4011,
             bios_bootfile: "undionly.kpxe".to_string(),
-            uefi_x64_bootfile: "ipxe.efi".to_string(),
+            uefi_x64_bootfile: "snponly.efi".to_string(),
             uefi_arm64_bootfile: "ipxe-arm64.efi".to_string(),
         }
     }

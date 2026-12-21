@@ -67,9 +67,9 @@ chmod +x scripts/install-alpine.sh
 ```
 
 安装脚本会自动完成：
-1. `apk add qemu-img qemu-tools tgt ipxe iproute2 ca-certificates util-linux`
+1. `apk add qemu-img qemu-tools scsi-tgt scsi-tgt-openrc alpine-ipxe iproute2 ca-certificates util-linux`
 2. 创建 `/etc/rust-diskless/config.toml` 与 `/var/lib/rust-diskless/{images,tftp,logs}`、`/dev/shm/rust-diskless`
-3. 尝试从 `/usr/share/ipxe/` 等目录复制 `undionly.kpxe`、`ipxe.efi`、`snponly.efi`
+3. 尝试从 `/usr/share/alpine-ipxe/` 等目录复制 `undionly.kpxe`、`ipxe.efi`、`snponly.efi`
 4. 注册 OpenRC 服务 `tgtd` 和 `rust-diskless`
 5. 加载 `nbd` 内核模块（`modprobe nbd max_part=16`）
 

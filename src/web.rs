@@ -858,7 +858,7 @@ async fn api_diagnostics(State(state): State<AppState>, headers: HeaderMap) -> R
         { "name": "qemu-img 工具", "ok": has_qemu_img, "detail": if has_qemu_img { "已安装，支持 VHDX/VMDK/QCOW2/VDI 解析与差分层创建" } else { "未安装，请执行: apk add qemu-img" } },
         { "name": "qemu-nbd 工具", "ok": has_qemu_nbd, "detail": if has_qemu_nbd { "已安装，可将虚拟磁盘差分层挂载为块设备" } else { "未安装，请执行: apk add qemu-tools" } },
         { "name": "nbd 内核模块 (/dev/nbd0)", "ok": nbd0_exists, "detail": if nbd0_exists { "/dev/nbd0 可用" } else { "未检测到 /dev/nbd0，请执行: modprobe nbd max_part=16" } },
-        { "name": "tgtd / tgtadm (iSCSI)", "ok": has_tgtd && has_tgtadm, "detail": if has_tgtd && has_tgtadm { "已安装，支持真实 iSCSI 引导" } else { "未安装，请执行: apk add tgt && rc-service tgtd start" } },
+        { "name": "tgtd / tgtadm (iSCSI)", "ok": has_tgtd && has_tgtadm, "detail": if has_tgtd && has_tgtadm { "已安装，支持真实 iSCSI 引导" } else { "未安装，请执行: apk add scsi-tgt scsi-tgt-openrc && rc-service tgtd start" } },
         { "name": "tmpfs (/dev/shm)", "ok": shm_exists, "detail": if shm_exists { "可用，支持纯内存差分层（重启即清空）" } else { "不可用，将回退到磁盘 overlays 目录" } },
         { "name": "ProxyDHCP (UDP 67)", "ok": status.proxydhcp_running, "detail": status.proxydhcp_error.unwrap_or_else(|| "运行中（不分配 IP）".to_string()) },
         { "name": "PXE Boot Server (UDP 4011)", "ok": status.pxe_boot_running, "detail": status.pxe_boot_error.unwrap_or_else(|| "运行中".to_string()) },
@@ -977,13 +977,13 @@ async fn ipxe_mac_script(
     let script = format!(
         "#!ipxe\n\
         echo ===============================================\n\
-        echo   rust-diskless 无盘临时测试引导\n\
-        echo   客户机 MAC : {}\n\
-        echo   绑定镜像   : {} ({})\n\
-        echo   差分层模式 : {} (每次开机自动清空重置)\n\
-        echo   iSCSI 目标 : {}\n\
+        echo   rust-diskless Ephemeral Diskless Boot\n\
+        echo   Client MAC : {}\n\
+        echo   Base Image : {} ({})\n\
+        echo   Overlay    : {} (auto-reset on reboot)\n\
+        echo   iSCSI Root : {}\n\
         echo ===============================================\n\
-        {}sanboot --no-describe --drive 0x80 {} || echo iSCSI 启动失败，进入 shell && sleep 5 && shell\n",
+        {}sanboot --drive 0x80 {} || echo iSCSI boot failed, dropping to shell && sleep 5 && shell\n",
         mac, image.name, image.format, overlay_storage, san_root, keep_flag, san_root
     );
 

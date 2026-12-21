@@ -156,7 +156,47 @@ pub async fn prepare_ephemeral_session(
                 let stderr = String::from_utf8_lossy(&out.stderr);
                 return Err(anyhow!("qemu-nbd 连接失败 ({}): {}", dev_path, stderr.trim()));
             }
-            info!("qemu-nbd 已挂载 {} -> {}", overlay_path.display(), dev_path);
+            // 等待内核完成 /dev/nbdX 容量探测，避免 tgtd 创建出 Size: 0 MB 的 LUN
+            let mut ready_bytes: u64 = 0;
+            let sys_size_path = format!("/sys/block/nbd{}/size", nbd_idx);
+            for attempt in 0..100 {
+                if let Ok(s) = std::fs::read_to_string(&sys_size_path) {
+                    if let Ok(sectors) = s.trim().parse::<u64>() {
+                        if sectors > 0 {
+                            ready_bytes = sectors * 512;
+                            debug!(
+                                "NBD 容量探测完成: {} = {} bytes (第 {} 次检查)",
+                                dev_path, ready_bytes, attempt + 1
+                            );
+                            break;
+                        }
+                    }
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            if ready_bytes == 0 {
+                if let Ok(out_sz) = Command::new("blockdev")
+                    .args(["--getsize64", &dev_path])
+                    .output()
+                    .await
+                {
+                    if let Ok(sz) = String::from_utf8_lossy(&out_sz.stdout).trim().parse::<u64>() {
+                        ready_bytes = sz;
+                    }
+                }
+            }
+            if ready_bytes == 0 {
+                return Err(anyhow!(
+                    "qemu-nbd 已连接 {} 但等待 5 秒后设备容量仍为 0，请检查镜像格式或 dmesg 日志",
+                    dev_path
+                ));
+            }
+            info!(
+                "qemu-nbd 已挂载 {} -> {} ({} bytes)",
+                overlay_path.display(),
+                dev_path,
+                ready_bytes
+            );
             nbd_dev = Some(dev_path.clone());
             dev_path
         } else {

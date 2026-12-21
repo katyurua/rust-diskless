@@ -9,8 +9,9 @@ FROM alpine:3.20
 RUN apk add --no-cache \
     qemu-img \
     qemu-tools \
-    tgt \
-    ipxe \
+    scsi-tgt \
+    scsi-tgt-openrc \
+    curl \
     ca-certificates \
     tzdata \
     iproute2 \

@@ -38,7 +38,7 @@ pxe_port = 4011
 # Legacy BIOS 引导文件名
 bios_bootfile = "undionly.kpxe"
 # UEFI x86_64 引导文件名
-uefi_x64_bootfile = "ipxe.efi"
+uefi_x64_bootfile = "snponly.efi"
 # UEFI ARM64 引导文件名
 uefi_arm64_bootfile = "ipxe-arm64.efi"
 
