@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>rust-diskless 无盘系统管理控制台</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-2: #263349;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-hover: #0ea5e9;
+    --green: #22c55e;
+    --red: #ef4444;
+    --amber: #f59e0b;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .logo {
+    width: 34px; height: 34px; border-radius: 8px;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; color: #fff; font-size: 16px;
+  }
+  .brand h1 { font-size: 17px; font-weight: 600; }
+  .brand span { font-size: 12px; color: var(--muted); }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  nav button {
+    background: transparent; color: var(--muted); border: 1px solid transparent;
+    padding: 7px 13px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500;
+    transition: all .15s;
+  }
+  nav button:hover { color: var(--text); background: var(--surface-2); }
+  nav button.active { color: #fff; background: var(--accent-hover); }
+  main { flex: 1; padding: 20px; max-width: 1280px; width: 100%; margin: 0 auto; }
+  .tab { display: none; }
+  .tab.active { display: block; }
+  .grid { display: grid; gap: 14px; }
+  .grid-4 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+  }
+  .card h2 { font-size: 15px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; }
+  .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .kpi-val { font-size: 24px; font-weight: 700; }
+  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  }
+  .badge-ok { background: rgba(34,197,94,.18); color: #4ade80; }
+  .badge-err { background: rgba(239,68,68,.18); color: #f87171; }
+  .badge-warn { background: rgba(245,158,11,.18); color: #fbbf24; }
+  .badge-info { background: rgba(56,189,248,.18); color: #38bdf8; }
+  .btn {
+    background: var(--accent-hover); color: #fff; border: none;
+    padding: 7px 14px; border-radius: 7px; cursor: pointer; font-size: 13px; font-weight: 500;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+  .btn-sec { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); }
+  .btn-danger { background: #dc2626; }
+  .btn-warn { background: #d97706; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%; padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border);
+    background: #0b1220; color: var(--text); font-size: 13px;
+  }
+  input[type="checkbox"] { width: auto; margin-right: 6px; }
+  .log-box {
+    background: #020617; border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; height: 480px; overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px; line-height: 1.55;
+  }
+  .log-line { white-space: pre-wrap; word-break: break-all; margin-bottom: 2px; }
+  .log-ERROR { color: #f87171; }
+  .log-WARN { color: #fbbf24; }
+  .log-INFO { color: #e2e8f0; }
+  .log-DEBUG { color: #94a3b8; }
+  .log-TRACE { color: #64748b; }
+  .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; background: var(--surface-2);
+    border: 1px solid var(--accent); padding: 10px 16px; border-radius: 8px;
+    font-size: 13px; display: none; z-index: 999; box-shadow: 0 10px 25px rgba(0,0,0,.4);
+  }
+  .auth-bar { display: none; background: #451a03; border-bottom: 1px solid #92400e; padding: 8px 20px; font-size: 13px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="authBar" class="auth-bar">
+  当前服务端已启用管理密码。
+  <input id="authInput" type="password" placeholder="输入 admin_password" style="width:200px;margin:0 8px;padding:4px 8px;">
+  <button class="btn btn-sm" onclick="saveAuth()">保存密码</button>
+</div>
+
+<header>
+  <div class="brand">
+    <div class="logo">PXE</div>
+    <div>
+      <h1>rust-diskless 控制台</h1>
+      <span>Alpine Linux 无盘启动 · ProxyDHCP · 临时还原点</span>
+    </div>
+  </div>
+  <nav id="nav">
+    <button data-tab="dashboard" class="active">概览</button>
+    <button data-tab="images">镜像管理</button>
+    <button data-tab="clients">客户机 (≤2)</button>
+    <button data-tab="bootfiles">引导文件</button>
+    <button data-tab="logs">实时日志</button>
+    <button data-tab="diagnostics">系统体检</button>
+    <button data-tab="settings">系统设置</button>
+  </nav>
+</header>
+
+<main>
+  <!-- Dashboard -->
+  <section id="tab-dashboard" class="tab active">
+    <div class="grid grid-4" style="margin-bottom:14px;">
+      <div class="card">
+        <div class="kpi-label">对外广播 IP</div>
+        <div class="kpi-val mono" id="d-ip">-</div>
+        <div class="kpi-sub">ProxyDHCP 模式，不干扰主路由</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">客户机 / 活跃会话</div>
+        <div class="kpi-val" id="d-clients">0 / 2</div>
+        <div class="kpi-sub" id="d-sessions">当前活跃无盘会话: 0</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">已导入镜像</div>
+        <div class="kpi-val" id="d-images">0</div>
+        <div class="kpi-sub">支持 VHDX / VMDK / QCOW2 / VDI / RAW</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">差分层剩余空间</div>
+        <div class="kpi-val" id="d-shm">-</div>
+        <div class="kpi-sub mono" id="d-ovdir">/dev/shm/rust-diskless</div>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <h2>
+          服务组件状态
+          <button class="btn btn-sm btn-warn" onclick="resetAllSessions()">一键清空全部还原点</button>
+        </h2>
+        <table>
+          <tbody id="d-services"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>
+          最近启动事件
+          <button class="btn btn-sm btn-sec" onclick="loadDashboard()">刷新</button>
+        </h2>
+        <table>
+          <thead><tr><th>时间</th><th>目标</th><th>类型</th><th>详情</th></tr></thead>
+          <tbody id="d-events"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Images -->
+  <section id="tab-images" class="tab">
+    <div class="grid grid-2" style="margin-bottom:14px;">
+      <div class="card">
+        <h2>从服务端本地路径直接导入</h2>
+        <div class="form-row">
+          <div>
+            <label>本地镜像完整路径 (支持 .vhdx / .vmdk / .qcow2 / .vdi / .raw / .img / .iso)</label>
+            <input id="imp-path" placeholder="/var/lib/rust-diskless/images/win11.vhdx">
+          </div>
+          <div>
+            <label>显示名称（可选）</label>
+            <input id="imp-name" placeholder="Windows 11 测试盘">
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label>固件提示</label>
+            <select id="imp-fw">
+              <option value="both">UEFI + BIOS 通用</option>
+              <option value="uefi">仅 UEFI</option>
+              <option value="bios">仅 Legacy BIOS</option>
+            </select>
+          </div>
+          <div>
+            <label>备注</label>
+            <input id="imp-notes" placeholder="干净测试系统基准盘">
+          </div>
+        </div>
+        <button class="btn" onclick="importImage()">立即导入</button>
+      </div>
+
+      <div class="card">
+        <h2>从浏览器上传镜像文件</h2>
+        <div class="form-row">
+          <div>
+            <label>选择镜像文件（流式写入磁盘，不占满内存）</label>
+            <input id="up-file" type="file" accept=".vhdx,.vhd,.vmdk,.qcow2,.qcow,.vdi,.raw,.img,.iso">
+          </div>
+          <div>
+            <label>显示名称（可选）</label>
+            <input id="up-name" placeholder="上传测试盘">
+          </div>
+        </div>
+        <div class="toolbar">
+          <button class="btn" onclick="uploadImage()">开始上传</button>
+          <span id="up-status" class="hint"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>镜像列表</h2>
+      <table>
+        <thead><tr><th>名称</th><th>格式</th><th>虚拟大小</th><th>实际占用</th><th>路径</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody id="img-list"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Clients -->
+  <section id="tab-clients" class="tab">
+    <div class="card" style="margin-bottom:14px;">
+      <h2>新增客户机（最多受限于 max_clients 配置，默认 2 台）</h2>
+      <div class="form-row">
+        <div>
+          <label>MAC 地址</label>
+          <input id="cl-mac" placeholder="aa:bb:cc:dd:ee:ff">
+        </div>
+        <div>
+          <label>名称/备注名</label>
+          <input id="cl-name" placeholder="测试机-1">
+        </div>
+        <div>
+          <label>引导固件模式</label>
+          <select id="cl-fw">
+            <option value="auto">自动识别 (UEFI/BIOS)</option>
+            <option value="uefi">强制 UEFI</option>
+            <option value="bios">强制 Legacy BIOS</option>
+          </select>
+        </div>
+        <div>
+          <label>绑定镜像</label>
+          <select id="cl-img"></select>
+        </div>
+        <div>
+          <label>差分层存储介质</label>
+          <select id="cl-ov">
+            <option value="tmpfs">内存 tmpfs (/dev/shm，重启最快最干净)</option>
+            <option value="disk">磁盘 overlays 目录</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn" onclick="addClient()">添加客户机</button>
+    </div>
+
+    <div class="card">
+      <h2>已登记客户机与活跃会话</h2>
+      <table>
+        <thead><tr><th>MAC</th><th>名称</th><th>模式</th><th>绑定镜像</th><th>差分层</th><th>引导次数</th><th>会话状态</th><th>操作</th></tr></thead>
+        <tbody id="cl-list"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Bootfiles -->
+  <section id="tab-bootfiles" class="tab">
+    <div class="card" style="margin-bottom:14px;">
+      <h2>上传 iPXE 引导文件到 TFTP 目录</h2>
+      <p class="hint" id="bf-dir">TFTP 目录: -</p>
+      <div class="toolbar" style="margin-top:10px;">
+        <input id="bf-file" type="file" style="max-width:320px;">
+        <button class="btn" onclick="uploadBootfile()">上传引导文件</button>
+      </div>
+      <p class="hint">
+        Alpine Linux 安装 <span class="mono">apk add ipxe</span> 后，通常位于 <span class="mono">/usr/share/ipxe/</span>，也可手动上传
+        <span class="mono">undionly.kpxe</span> (Legacy BIOS)、<span class="mono">ipxe.efi</span> (UEFI x64)、<span class="mono">ipxe-arm64.efi</span> (UEFI ARM64)。
+      </p>
+    </div>
+    <div class="card">
+      <h2>当前 TFTP 文件列表</h2>
+      <table>
+        <thead><tr><th>文件名</th><th>用途</th><th>大小</th><th>操作</th></tr></thead>
+        <tbody id="bf-list"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Logs -->
+  <section id="tab-logs" class="tab">
+    <div class="card">
+      <h2>实时详细日志（默认不精简、不节流）</h2>
+      <div class="toolbar">
+        <select id="log-level-switch" style="width:130px;">
+          <option value="trace">TRACE</option>
+          <option value="debug" selected>DEBUG</option>
+          <option value="info">INFO</option>
+          <option value="warn">WARN</option>
+          <option value="error">ERROR</option>
+        </select>
+        <button class="btn btn-sm" onclick="applyLogLevel()">切换后端日志级别</button>
+        <input id="log-filter" placeholder="关键词过滤..." style="width:200px;" oninput="renderLogs()">
+        <label style="display:flex;align-items:center;margin:0;"><input type="checkbox" id="log-auto" checked>自动滚动</label>
+        <button class="btn btn-sm btn-sec" onclick="loadLogs()">刷新</button>
+        <button class="btn btn-sm btn-danger" onclick="clearLogs()">清空日志视图</button>
+      </div>
+      <div id="log-box" class="log-box"></div>
+    </div>
+  </section>
+
+  <!-- Diagnostics -->
+  <section id="tab-diagnostics" class="tab">
+    <div class="card">
+      <h2>
+        系统环境体检
+        <button class="btn btn-sm" onclick="loadDiagnostics()">重新体检</button>
+      </h2>
+      <table>
+        <thead><tr><th>检查项</th><th>状态</th><th>说明</th></tr></thead>
+        <tbody id="diag-list"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="tab-settings" class="tab">
+    <div class="card">
+      <h2>服务端配置（保存至 config.toml）</h2>
+      <div class="form-row">
+        <div><label>对外广播 IP（留空自动探测）</label><input id="s-adv-ip"></div>
+        <div><label>最大客户机数量</label><input id="s-max-clients" type="number" min="1" max="16"></div>
+        <div><label>后端模式</label>
+          <select id="s-backend">
+            <option value="auto">auto (自动检测 tgtd/qemu-nbd)</option>
+            <option value="tgtd">tgtd (强制真实 iSCSI)</option>
+            <option value="mock">mock (仅模拟测试)</option>
+          </select>
+        </div>
+        <div><label>管理密码（留空免登录）</label><input id="s-admin-pwd" type="password"></div>
+      </div>
+      <div class="form-row">
+        <div><label>数据目录</label><input id="s-data-dir"></div>
+        <div><label>tmpfs 差分层目录</label><input id="s-ov-dir"></div>
+        <div><label>iSCSI IQN 前缀</label><input id="s-iqn"></div>
+        <div><label>iSCSI 端口</label><input id="s-iscsi-port" type="number"></div>
+      </div>
+      <div class="form-row">
+        <div><label>BIOS 引导文件名</label><input id="s-bios-bf"></div>
+        <div><label>UEFI x64 引导文件名</label><input id="s-uefi-bf"></div>
+        <div><label>UEFI ARM64 引导文件名</label><input id="s-arm-bf"></div>
+        <div><label>日志级别</label>
+          <select id="s-log-level">
+            <option value="trace">trace</option>
+            <option value="debug">debug</option>
+            <option value="info">info</option>
+            <option value="warn">warn</option>
+            <option value="error">error</option>
+          </select>
+        </div>
+      </div>
+      <div class="toolbar">
+        <label style="display:flex;align-items:center;"><input type="checkbox" id="s-proxydhcp">启用 ProxyDHCP (不干扰主路由)</label>
+        <label style="display:flex;align-items:center;"><input type="checkbox" id="s-tftp">启用内置 TFTP</label>
+        <label style="display:flex;align-items:center;"><input type="checkbox" id="s-tmpfs">优先使用 tmpfs 内存差分层</label>
+        <label style="display:flex;align-items:center;"><input type="checkbox" id="s-auto-reset">每次开机自动清空重建还原点</label>
+        <label style="display:flex;align-items:center;"><input type="checkbox" id="s-log-file">同时写入日志文件</label>
+      </div>
+      <button class="btn" onclick="saveSettings()">保存全部设置</button>
+      <p class="hint">注：日志级别、管理密码、还原点策略立即生效；网络监听端口与 ProxyDHCP/TFTP 启停改动需重启服务生效。</p>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let adminPwd = localStorage.getItem('rd_admin_pwd') || '';
+let cachedImages = [];
+let cachedLogs = [];
+let lastLogId = 0;
+
+function toast(msg, isErr) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderColor = isErr ? '#ef4444' : '#38bdf8';
+  el.style.display = 'block';
+  clearTimeout(window._t);
+  window._t = setTimeout(() => el.style.display = 'none', 3200);
+}
+
+function fmtBytes(b) {
+  if (b == null) return '-';
+  if (b < 1024) return b + ' B';
+  const u = ['KB','MB','GB','TB'];
+  let i = -1; do { b /= 1024; i++; } while (b >= 1024 && i < u.length - 1);
+  return b.toFixed(2) + ' ' + u[i];
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function api(url, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (adminPwd) headers['X-Admin-Password'] = adminPwd;
+  if (opts.json) {
+    headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(opts.json);
+    delete opts.json;
+  }
+  const res = await fetch(url, Object.assign({}, opts, { headers }));
+  if (res.status === 401) {
+    document.getElementById('authBar').style.display = 'block';
+    throw new Error('需要输入管理密码');
+  }
+  document.getElementById('authBar').style.display = 'none';
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
+  if (!res.ok) throw new Error(data.error || ('请求失败 HTTP ' + res.status));
+  return data;
+}
+
+function saveAuth() {
+  adminPwd = document.getElementById('authInput').value;
+  localStorage.setItem('rd_admin_pwd', adminPwd);
+  toast('已保存密码');
+  refreshCurrent();
+}
+
+document.querySelectorAll('#nav button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#nav button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    refreshCurrent();
+  };
+});
+
+function currentTab() {
+  return document.querySelector('#nav button.active').dataset.tab;
+}
+
+function refreshCurrent() {
+  const t = currentTab();
+  if (t === 'dashboard') loadDashboard();
+  if (t === 'images') loadImages();
+  if (t === 'clients') { loadImages().then(loadClients); }
+  if (t === 'bootfiles') loadBootfiles();
+  if (t === 'logs') loadLogs();
+  if (t === 'diagnostics') loadDiagnostics();
+  if (t === 'settings') loadSettings();
+}
+
+async function loadDashboard() {
+  try {
+    const d = await api('/api/dashboard');
+    document.getElementById('d-ip').textContent = d.advertise_ip;
+    document.getElementById('d-clients').textContent = `${d.client_count} / ${d.max_clients}`;
+    document.getElementById('d-sessions').textContent = `当前活跃无盘会话: ${d.active_session_count}`;
+    document.getElementById('d-images').textContent = d.image_count;
+    document.getElementById('d-shm').textContent = fmtBytes(d.shm_free_bytes);
+    document.getElementById('d-ovdir').textContent = d.overlay_dir;
+    const s = d.service_status;
+    document.getElementById('d-services').innerHTML = `
+      <tr><td>ProxyDHCP (UDP 67)</td><td>${s.proxydhcp_running ? '<span class="badge badge-ok">运行中</span>' : '<span class="badge badge-err">未运行</span>'}</td><td class="hint">${esc(s.proxydhcp_error || '不分配 IP')}</td></tr>
+      <tr><td>PXE Server (UDP 4011)</td><td>${s.pxe_boot_running ? '<span class="badge badge-ok">运行中</span>' : '<span class="badge badge-err">未运行</span>'}</td><td class="hint">${esc(s.pxe_boot_error || '正常')}</td></tr>
+      <tr><td>内置 TFTP (UDP 69)</td><td>${s.tftp_running ? '<span class="badge badge-ok">运行中</span>' : '<span class="badge badge-err">未运行</span>'}</td><td class="hint">${esc(s.tftp_error || '正常')}</td></tr>
+      <tr><td>iSCSI 后端</td><td><span class="badge badge-info">${esc(s.iscsi_backend)}</span></td><td class="hint">日志级别: ${esc(d.log_level)}</td></tr>
+    `;
+    document.getElementById('d-events').innerHTML = (d.recent_events || []).slice(0, 12).map(e => `
+      <tr>
+        <td class="mono">${esc(e.timestamp.replace('T',' ').slice(0,19))}</td>
+        <td class="mono">${esc(e.mac)}</td>
+        <td><span class="badge badge-info">${esc(e.event_type)}</span></td>
+        <td>${esc(e.detail)}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="4" class="hint">暂无启动事件</td></tr>';
+  } catch (e) { toast(e.message, true); }
+}
+
+async function loadImages() {
+  try {
+    const imgs = await api('/api/images');
+    cachedImages = imgs;
+    document.getElementById('img-list').innerHTML = imgs.map(i => `
+      <tr>
+        <td><b>${esc(i.name)}</b><div class="hint">${esc(i.notes || '')}</div></td>
+        <td><span class="badge badge-info">${esc(i.format.toUpperCase())}</span></td>
+        <td class="mono">${fmtBytes(i.virtual_size)}</td>
+        <td class="mono">${fmtBytes(i.actual_size)}</td>
+        <td class="mono" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;">${esc(i.path)}</td>
+        <td>${i.is_default ? '<span class="badge badge-ok">默认</span>' : '<span class="badge badge-warn">备选</span>'}</td>
+        <td class="actions">
+          ${i.is_default ? '' : `<button class="btn btn-sm btn-sec" onclick="setDefaultImg('${i.id}')">设为默认</button>`}
+          <button class="btn btn-sm btn-sec" onclick="convertImg('${i.id}','qcow2')">转QCOW2</button>
+          <button class="btn btn-sm btn-danger" onclick="delImg('${i.id}')">移除</button>
+        </td>
+      </tr>
+    `).join('') || '<tr><td colspan="7" class="hint">尚未导入任何镜像，请先导入 VHDX / VMDK / QCOW2 / VDI / RAW 文件</td></tr>';
+
+    const sel = document.getElementById('cl-img');
+    if (sel) {
+      sel.innerHTML = '<option value="">使用默认镜像</option>' + imgs.map(i => `<option value="${esc(i.id)}">${esc(i.name)} (${esc(i.format)})</option>`).join('');
+    }
+  } catch (e) { toast(e.message, true); }
+}
+
+async function importImage() {
+  try {
+    await api('/api/images/import', {
+      method: 'POST',
+      json: {
+        path: document.getElementById('imp-path').value,
+        name: document.getElementById('imp-name').value,
+        firmware_hint: document.getElementById('imp-fw').value,
+        notes: document.getElementById('imp-notes').value
+      }
+    });
+    toast('镜像导入成功');
+    loadImages();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function uploadImage() {
+  const f = document.getElementById('up-file').files[0];
+  if (!f) return toast('请先选择文件', true);
+  const fd = new FormData();
+  fd.append('file', f);
+  fd.append('name', document.getElementById('up-name').value);
+  document.getElementById('up-status').textContent = '上传中，请稍候...';
+  try {
+    await api('/api/images/upload', { method: 'POST', body: fd });
+    document.getElementById('up-status').textContent = '上传完成';
+    toast('上传成功');
+    loadImages();
+  } catch (e) {
+    document.getElementById('up-status').textContent = '失败: ' + e.message;
+    toast(e.message, true);
+  }
+}
+
+async function setDefaultImg(id) {
+  try { await api(`/api/images/${id}/default`, { method: 'POST' }); toast('已设为默认镜像'); loadImages(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function convertImg(id, fmt) {
+  if (!confirm(`确定转换为 ${fmt.toUpperCase()} 吗？大镜像可能需要数分钟。`)) return;
+  try { await api(`/api/images/${id}/convert`, { method: 'POST', json: { target_format: fmt } }); toast('转换完成'); loadImages(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function delImg(id) {
+  if (!confirm('从列表中移除此镜像？（不会删除磁盘上的原始文件）')) return;
+  try { await api(`/api/images/${id}?delete_file=false`, { method: 'DELETE' }); toast('已移除'); loadImages(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function loadClients() {
+  try {
+    const [clients, sessions] = await Promise.all([api('/api/clients'), api('/api/sessions')]);
+    const smap = {};
+    sessions.forEach(s => smap[s.mac] = s);
+    document.getElementById('cl-list').innerHTML = clients.map(c => {
+      const img = cachedImages.find(i => i.id === c.image_id);
+      const sess = smap[c.mac];
+      return `
+        <tr>
+          <td class="mono">${esc(c.mac)}</td>
+          <td><b>${esc(c.name)}</b><div class="hint">${esc(c.last_arch || '')} ${esc(c.last_ip || '')}</div></td>
+          <td>${esc(c.firmware_mode)}</td>
+          <td>${img ? esc(img.name) : '<span class="hint">默认镜像</span>'}</td>
+          <td><span class="badge badge-info">${esc(c.overlay_storage)}</span></td>
+          <td>${c.boot_count}</td>
+          <td>${sess ? `<span class="badge badge-ok">活跃 (${sess.mock ? 'Mock' : 'iSCSI'})</span>` : '<span class="badge badge-warn">空闲</span>'}</td>
+          <td class="actions">
+            <button class="btn btn-sm btn-warn" onclick="resetClient('${c.mac}')">立即重置</button>
+            <button class="btn btn-sm btn-sec" onclick="wolClient('${c.mac}')">WoL唤醒</button>
+            <button class="btn btn-sm btn-danger" onclick="delClient('${c.mac}')">删除</button>
+          </td>
+        </tr>
+      `;
+    }).join('') || '<tr><td colspan="8" class="hint">暂无客户机（首次 PXE 启动时会自动登记，也可在此手动添加）</td></tr>';
+  } catch (e) { toast(e.message, true); }
+}
+
+async function addClient() {
+  try {
+    await api('/api/clients', {
+      method: 'POST',
+      json: {
+        mac: document.getElementById('cl-mac').value,
+        name: document.getElementById('cl-name').value || '测试机',
+        firmware_mode: document.getElementById('cl-fw').value,
+        image_id: document.getElementById('cl-img').value || null,
+        overlay_storage: document.getElementById('cl-ov').value,
+        auto_reset_on_boot: true
+      }
+    });
+    toast('已添加客户机');
+    loadClients();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function resetClient(mac) {
+  try { await api(`/api/clients/${encodeURIComponent(mac)}/reset`, { method: 'POST' }); toast('已重置临时差分层'); loadClients(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function wolClient(mac) {
+  try { await api(`/api/clients/${encodeURIComponent(mac)}/wol`, { method: 'POST' }); toast('已发送唤醒包'); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function delClient(mac) {
+  if (!confirm(`确定删除客户机 ${mac} 及其临时会话？`)) return;
+  try { await api(`/api/clients/${encodeURIComponent(mac)}`, { method: 'DELETE' }); toast('已删除'); loadClients(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function resetAllSessions() {
+  if (!confirm('销毁所有活跃客户机的临时差分层？下次启动将全部回到干净初始状态。')) return;
+  try { await api('/api/sessions/reset-all', { method: 'POST' }); toast('已全部重置'); loadDashboard(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function loadBootfiles() {
+  try {
+    const d = await api('/api/bootfiles');
+    document.getElementById('bf-dir').textContent = 'TFTP 目录: ' + d.tftp_dir;
+    document.getElementById('bf-list').innerHTML = d.files.map(f => `
+      <tr>
+        <td class="mono">${esc(f.name)}</td>
+        <td><span class="badge badge-info">${esc(f.role)}</span></td>
+        <td class="mono">${fmtBytes(f.size)}</td>
+        <td><button class="btn btn-sm btn-danger" onclick="delBootfile('${esc(f.name)}')">删除</button></td>
+      </tr>
+    `).join('') || '<tr><td colspan="4" class="hint">TFTP 目录为空，请上传 undionly.kpxe / ipxe.efi</td></tr>';
+  } catch (e) { toast(e.message, true); }
+}
+
+async function uploadBootfile() {
+  const f = document.getElementById('bf-file').files[0];
+  if (!f) return toast('请先选择引导文件', true);
+  const fd = new FormData(); fd.append('file', f);
+  try { await api('/api/bootfiles/upload', { method: 'POST', body: fd }); toast('上传成功'); loadBootfiles(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function delBootfile(name) {
+  if (!confirm(`删除引导文件 ${name}？`)) return;
+  try { await api(`/api/bootfiles/${encodeURIComponent(name)}`, { method: 'DELETE' }); toast('已删除'); loadBootfiles(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function loadLogs() {
+  try {
+    const entries = await api('/api/logs?since_id=' + lastLogId);
+    if (entries.length) {
+      cachedLogs.push(...entries);
+      if (cachedLogs.length > 5000) cachedLogs = cachedLogs.slice(-5000);
+      lastLogId = entries[entries.length - 1].id;
+      renderLogs();
+    }
+  } catch (e) {}
+}
+
+function renderLogs() {
+  const q = (document.getElementById('log-filter').value || '').toLowerCase();
+  const box = document.getElementById('log-box');
+  box.innerHTML = cachedLogs
+    .filter(e => !q || e.message.toLowerCase().includes(q) || e.target.toLowerCase().includes(q))
+    .map(e => `<div class="log-line log-${esc(e.level)}">[${esc(e.timestamp)}] [${esc(e.level)}] ${esc(e.target)}: ${esc(e.message)}</div>`)
+    .join('');
+  if (document.getElementById('log-auto').checked) box.scrollTop = box.scrollHeight;
+}
+
+async function clearLogs() {
+  await api('/api/logs', { method: 'DELETE' });
+  cachedLogs = []; lastLogId = 0; renderLogs();
+}
+
+async function applyLogLevel() {
+  const level = document.getElementById('log-level-switch').value;
+  try { await api('/api/logs/level', { method: 'POST', json: { level } }); toast('日志级别已切换为 ' + level); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function loadDiagnostics() {
+  try {
+    const d = await api('/api/diagnostics');
+    document.getElementById('diag-list').innerHTML = d.checks.map(c => `
+      <tr>
+        <td><b>${esc(c.name)}</b></td>
+        <td>${c.ok ? '<span class="badge badge-ok">通过</span>' : '<span class="badge badge-err">未就绪</span>'}</td>
+        <td>${esc(c.detail)}</td>
+      </tr>
+    `).join('');
+  } catch (e) { toast(e.message, true); }
+}
+
+async function loadSettings() {
+  try {
+    const c = await api('/api/settings');
+    window._cfg = c;
+    document.getElementById('s-adv-ip').value = c.server.advertise_ip || '';
+    document.getElementById('s-max-clients').value = c.server.max_clients;
+    document.getElementById('s-backend').value = c.server.backend_mode;
+    document.getElementById('s-admin-pwd').value = c.server.admin_password || '';
+    document.getElementById('s-data-dir').value = c.server.data_dir;
+    document.getElementById('s-ov-dir').value = c.server.overlay_dir;
+    document.getElementById('s-iqn').value = c.iscsi.iqn_prefix;
+    document.getElementById('s-iscsi-port').value = c.iscsi.port;
+    document.getElementById('s-bios-bf').value = c.proxydhcp.bios_bootfile;
+    document.getElementById('s-uefi-bf').value = c.proxydhcp.uefi_x64_bootfile;
+    document.getElementById('s-arm-bf').value = c.proxydhcp.uefi_arm64_bootfile;
+    document.getElementById('s-log-level').value = c.logging.level;
+    document.getElementById('s-proxydhcp').checked = c.proxydhcp.enabled;
+    document.getElementById('s-tftp').checked = c.tftp.enabled;
+    document.getElementById('s-tmpfs').checked = c.iscsi.prefer_tmpfs;
+    document.getElementById('s-auto-reset').checked = c.iscsi.auto_reset_on_boot;
+    document.getElementById('s-log-file').checked = c.logging.log_to_file;
+    document.getElementById('log-level-switch').value = c.logging.level;
+  } catch (e) { toast(e.message, true); }
+}
+
+async function saveSettings() {
+  const c = window._cfg || { server: {}, logging: {}, proxydhcp: {}, tftp: {}, iscsi: {} };
+  c.server.advertise_ip = document.getElementById('s-adv-ip').value.trim();
+  c.server.max_clients = parseInt(document.getElementById('s-max-clients').value, 10) || 2;
+  c.server.backend_mode = document.getElementById('s-backend').value;
+  c.server.admin_password = document.getElementById('s-admin-pwd').value;
+  c.server.data_dir = document.getElementById('s-data-dir').value.trim();
+  c.server.overlay_dir = document.getElementById('s-ov-dir').value.trim();
+  c.iscsi.iqn_prefix = document.getElementById('s-iqn').value.trim();
+  c.iscsi.port = parseInt(document.getElementById('s-iscsi-port').value, 10) || 3260;
+  c.iscsi.prefer_tmpfs = document.getElementById('s-tmpfs').checked;
+  c.iscsi.auto_reset_on_boot = document.getElementById('s-auto-reset').checked;
+  c.proxydhcp.enabled = document.getElementById('s-proxydhcp').checked;
+  c.proxydhcp.bios_bootfile = document.getElementById('s-bios-bf').value.trim();
+  c.proxydhcp.uefi_x64_bootfile = document.getElementById('s-uefi-bf').value.trim();
+  c.proxydhcp.uefi_arm64_bootfile = document.getElementById('s-arm-bf').value.trim();
+  c.tftp.enabled = document.getElementById('s-tftp').checked;
+  c.logging.level = document.getElementById('s-log-level').value;
+  c.logging.log_to_file = document.getElementById('s-log-file').checked;
+  try {
+    await api('/api/settings', { method: 'PUT', json: c });
+    if (c.server.admin_password) {
+      adminPwd = c.server.admin_password;
+      localStorage.setItem('rd_admin_pwd', adminPwd);
+    }
+    toast('设置已保存');
+  } catch (e) { toast(e.message, true); }
+}
+
+loadDashboard();
+setInterval(() => {
+  if (currentTab() === 'logs') loadLogs();
+  if (currentTab() === 'dashboard') loadDashboard();
+}, 3000);
+</script>
+</body>
+</html>

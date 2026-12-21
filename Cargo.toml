@@ -1,0 +1,26 @@
+[package]
+name = "rust-diskless"
+version = "0.1.0-alpha.1"
+edition = "2021"
+description = "Alpine Linux stateless diskless PXE/iPXE boot server with ProxyDHCP, TFTP, iSCSI ephemeral overlays, VHDX/VMDK/QCOW2/VDI support, and embedded WebUI"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.7", features = ["multipart"] }
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+socket2 = "0.5"
+tokio = { version = "1", features = ["full"] }
+toml = "0.8"
+tower-http = { version = "0.5", features = ["cors"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+uuid = { version = "1", features = ["v4"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

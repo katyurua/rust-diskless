@@ -1,0 +1,23 @@
+#!/sbin/openrc-run
+
+name="rust-diskless"
+description="Rust Stateless Diskless PXE/iPXE Boot Server"
+command="/usr/local/bin/rust-diskless"
+command_args="--config /etc/rust-diskless/config.toml"
+command_background="yes"
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/rust-diskless.log"
+error_log="/var/log/rust-diskless.err.log"
+
+depend() {
+    need net
+    after tgtd firewall
+}
+
+start_pre() {
+    checkpath -d -m 0755 /var/lib/rust-diskless/images /var/lib/rust-diskless/tftp /var/lib/rust-diskless/logs
+    checkpath -d -m 0755 /dev/shm/rust-diskless
+    if ! lsmod | grep -q '^nbd '; then
+        modprobe nbd max_part=16 || true
+    fi
+}

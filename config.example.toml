@@ -1,0 +1,60 @@
+# rust-diskless 配置文件示例
+# 复制为 config.toml 并按实际网络环境修改
+
+[server]
+# 服务端本机局域网 IP（留空则自动探测）
+advertise_ip = ""
+# 数据目录（镜像、引导文件、状态数据、日志）
+data_dir = "./data"
+# 临时差分层(Overlay)存放目录（推荐使用 /dev/shm/rust-diskless 以获得纯内存速度）
+overlay_dir = "/dev/shm/rust-diskless"
+# 最大允许客户机数量（用户需求：<= 2）
+max_clients = 2
+# WebUI 监听地址与端口
+web_bind = "0.0.0.0"
+web_port = 8080
+# 可选 WebUI 管理密码（留空表示免登录，仅限可信内网使用）
+admin_password = ""
+# 运行模式: "auto"（检测 tgtd/qemu-nbd）| "tgtd" | "mock"（仅模拟测试，不修改系统块设备）
+backend_mode = "auto"
+
+[logging]
+# 日志级别: trace / debug / info / warn / error
+# 说明：程序不会主动精简或节流日志；如需降低输出可手动调整此级别或关闭文件日志
+level = "debug"
+# 是否同时写入日志文件（<data_dir>/logs/rust-diskless.log）
+log_to_file = true
+# WebUI 内存环形缓冲区保留日志条数
+memory_ring_capacity = 5000
+
+[proxydhcp]
+# ProxyDHCP 模式：只响应携带 PXEClient 的请求，不分配 IP，绝不干扰主路由 DHCP
+enabled = true
+# 监听接口（留空监听 0.0.0.0）
+bind_ip = "0.0.0.0"
+# 标准 DHCP / ProxyDHCP 端口
+dhcp_port = 67
+pxe_port = 4011
+# Legacy BIOS 引导文件名
+bios_bootfile = "undionly.kpxe"
+# UEFI x86_64 引导文件名
+uefi_x64_bootfile = "ipxe.efi"
+# UEFI ARM64 引导文件名
+uefi_arm64_bootfile = "ipxe-arm64.efi"
+
+[tftp]
+enabled = true
+bind_ip = "0.0.0.0"
+port = 69
+
+[iscsi]
+# iSCSI 目标监听端口（由 tgtd 提供）
+port = 3260
+# IQN 前缀
+iqn_prefix = "iqn.2026-12.local.diskless"
+# 客户机每次请求 iPXE 启动脚本时自动重建干净的差分层
+auto_reset_on_boot = true
+# 每次创建差分层时是否优先使用 tmpfs (/dev/shm)
+prefer_tmpfs = true
+# 起始使用的 NBD 设备编号（/dev/nbd0, /dev/nbd1 ...）
+nbd_start_index = 0
